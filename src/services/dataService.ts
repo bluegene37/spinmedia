@@ -3,6 +3,7 @@
 // Gene - Nov, 23, 2026: Added InitiativesData import for PSEPRI, initiatives, and SPIN Jobs feed
 // Gene - Nov, 28, 2026: Top-level Supabase client and extended CMS domain types
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
+/*
 import type {
   AboutData,
   DirectoryLeader,
@@ -21,6 +22,33 @@ import type {
   SpinBundle,
   SpinJobOpening,
 } from '@/types/spin'
+*/
+// Gene - Nov, 29, 2026: Import CustomPage, NavigationConfig, and navigation normalizers
+import type {
+  AboutData,
+  CustomPage,
+  DirectoryLeader,
+  DirectoryLevel,
+  GalleryAlbum,
+  GalleryData,
+  GallerySlide,
+  InitiativesData,
+  LeaderLevelId,
+  LiveBroadcastConfig,
+  MediaItem,
+  NavigationConfig,
+  PositiveNewsItem,
+  PublicInfoData,
+  ShowProgram,
+  SiteConfig,
+  SpinBundle,
+  SpinJobOpening,
+} from '@/types/spin'
+import {
+  DEFAULT_NAVIGATION_CONFIG,
+  normalizeCustomPages,
+  normalizeNavigationConfig,
+} from '@/utils/navigation'
 
 /**
  * Runtime JSON data-access layer.
@@ -215,6 +243,31 @@ export async function fetchInitiativesData(): Promise<InitiativesData> {
   return cache.initiatives
 }
 
+// Gene - Nov, 29, 2026: Fetch data-driven navigation menu and custom CMS pages static fallbacks
+export async function fetchNavigationConfig(): Promise<NavigationConfig> {
+  if (!cache.navigation) {
+    try {
+      const raw = await fetchJson<Partial<NavigationConfig>>('/data/navigation.json')
+      cache.navigation = normalizeNavigationConfig(raw)
+    } catch {
+      cache.navigation = normalizeNavigationConfig(DEFAULT_NAVIGATION_CONFIG)
+    }
+  }
+  return cache.navigation
+}
+
+export async function fetchCustomPages(): Promise<CustomPage[]> {
+  if (!cache.customPages) {
+    try {
+      const raw = await fetchJson<unknown>('/data/custom-pages.json')
+      cache.customPages = normalizeCustomPages(raw)
+    } catch {
+      cache.customPages = []
+    }
+  }
+  return cache.customPages
+}
+
 /*
 // Gene - Nov, 20, 2026: Load all core JSON feeds including leaders directory and gallery presentation data
 export async function fetchAllSpinData(): Promise<SpinBundle> {
@@ -257,6 +310,7 @@ export function getLastDataSource(): 'supabase' | 'static' {
   return lastDataSource
 }
 
+/*
 export function clearSpinDataCache(): void {
   delete cache.site
   delete cache.shows
@@ -268,6 +322,22 @@ export function clearSpinDataCache(): void {
   delete cache.gallery
   delete cache.initiatives
   delete cache.liveBroadcast
+}
+*/
+// Gene - Nov, 29, 2026: Clear navigation and customPages caches alongside existing feeds
+export function clearSpinDataCache(): void {
+  delete cache.site
+  delete cache.shows
+  delete cache.media
+  delete cache.about
+  delete cache.positiveNews
+  delete cache.publicInfo
+  delete cache.leaders
+  delete cache.gallery
+  delete cache.initiatives
+  delete cache.liveBroadcast
+  delete cache.navigation
+  delete cache.customPages
 }
 
 function mapLiveBroadcastRow(row: Record<string, unknown> | null): LiveBroadcastConfig | null {
@@ -377,6 +447,7 @@ function mapJobRow(row: Record<string, unknown>): SpinJobOpening {
   }
 }
 
+/*
 async function fetchStaticBundle(): Promise<SpinBundle> {
   const [site, shows, media, about, positiveNews, publicInfo, leaders, gallery, initiatives] =
     await Promise.all([
@@ -402,6 +473,50 @@ async function fetchStaticBundle(): Promise<SpinBundle> {
     gallery,
     initiatives,
     liveBroadcast: null,
+  }
+}
+*/
+// Gene - Nov, 29, 2026: Include static navigation and customPages in static bundle fallback
+async function fetchStaticBundle(): Promise<SpinBundle> {
+  const [
+    site,
+    shows,
+    media,
+    about,
+    positiveNews,
+    publicInfo,
+    leaders,
+    gallery,
+    initiatives,
+    navigation,
+    customPages,
+  ] = await Promise.all([
+    fetchSiteConfig(),
+    fetchShows(),
+    fetchMediaItems(),
+    fetchAboutData(),
+    fetchPositiveNews(),
+    fetchPublicInfo(),
+    fetchLeadersDirectory(),
+    fetchGalleryData(),
+    fetchInitiativesData(),
+    fetchNavigationConfig(),
+    fetchCustomPages(),
+  ])
+  lastDataSource = 'static'
+  return {
+    site,
+    shows,
+    media,
+    about,
+    positiveNews,
+    publicInfo,
+    leaders,
+    gallery,
+    initiatives,
+    liveBroadcast: null,
+    navigation,
+    customPages,
   }
 }
 
@@ -464,6 +579,7 @@ export async function fetchAllSpinData(): Promise<SpinBundle> {
       return fallback
     }
 
+    /*
     const [
       fallbackSite,
       fallbackShows,
@@ -489,6 +605,45 @@ export async function fetchAllSpinData(): Promise<SpinBundle> {
     const site = (sectionMap.get('site') as SiteConfig | undefined) ?? fallbackSite!
     const about = (sectionMap.get('about') as AboutData | undefined) ?? fallbackAbout!
     const publicInfo = (sectionMap.get('public_info') as PublicInfoData | undefined) ?? fallbackPublicInfo!
+    */
+    // Gene - Nov, 29, 2026: Load navigation and custom_pages from site_sections with static fallbacks
+    const [
+      fallbackSite,
+      fallbackShows,
+      fallbackMedia,
+      fallbackAbout,
+      fallbackNews,
+      fallbackPublicInfo,
+      fallbackLeaders,
+      fallbackGallery,
+      fallbackInitiatives,
+      fallbackNavigation,
+      fallbackCustomPages,
+    ] = await Promise.all([
+      sectionMap.has('site') ? Promise.resolve(null) : fetchSiteConfig(),
+      !showsRes.error && showsRes.data?.length ? Promise.resolve(null) : fetchShows(),
+      !mediaRes.error && mediaRes.data?.length ? Promise.resolve(null) : fetchJson<MediaItem[]>('/data/media.json'),
+      sectionMap.has('about') ? Promise.resolve(null) : fetchAboutData(),
+      !newsRes.error && newsRes.data?.length ? Promise.resolve(null) : fetchPositiveNews(),
+      sectionMap.has('public_info') ? Promise.resolve(null) : fetchPublicInfo(),
+      !leadersRes.error && leadersRes.data?.length ? Promise.resolve(null) : fetchLeadersDirectory(),
+      !albumsRes.error && albumsRes.data?.length ? Promise.resolve(null) : fetchGalleryData(),
+      sectionMap.has('initiatives') ? Promise.resolve(null) : fetchInitiativesData(),
+      sectionMap.has('navigation') ? Promise.resolve(null) : fetchNavigationConfig(),
+      sectionMap.has('custom_pages') ? Promise.resolve(null) : fetchCustomPages(),
+    ])
+
+    const site = (sectionMap.get('site') as SiteConfig | undefined) ?? fallbackSite!
+    const about = (sectionMap.get('about') as AboutData | undefined) ?? fallbackAbout!
+    const publicInfo = (sectionMap.get('public_info') as PublicInfoData | undefined) ?? fallbackPublicInfo!
+    const navigation = normalizeNavigationConfig(
+      (sectionMap.get('navigation') as Partial<NavigationConfig> | undefined) ??
+        fallbackNavigation ??
+        undefined,
+    )
+    const customPages = normalizeCustomPages(
+      sectionMap.get('custom_pages') ?? fallbackCustomPages ?? [],
+    )
 
     const shows =
       !showsRes.error && showsRes.data?.length
@@ -611,6 +766,7 @@ export async function fetchAllSpinData(): Promise<SpinBundle> {
       : null
 
     lastDataSource = 'supabase'
+    /*
     return {
       site,
       shows,
@@ -622,6 +778,22 @@ export async function fetchAllSpinData(): Promise<SpinBundle> {
       gallery,
       initiatives,
       liveBroadcast,
+    }
+    */
+    // Gene - Nov, 29, 2026: Return data-driven navigation and customPages in Supabase bundle
+    return {
+      site,
+      shows,
+      media,
+      about,
+      positiveNews,
+      publicInfo,
+      leaders,
+      gallery,
+      initiatives,
+      liveBroadcast,
+      navigation,
+      customPages,
     }
   } catch (err) {
     console.warn('[dataService] Supabase fetch failed, falling back to static JSON:', err)

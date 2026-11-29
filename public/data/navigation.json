@@ -1,0 +1,124 @@
+{
+  "maxDesktopVisible": 7,
+  "items": [
+    {
+      "id": "home",
+      "label": "Front Page",
+      "to": "/",
+      "isExternal": false,
+      "openInNewTab": false,
+      "isPinnedHome": true,
+      "isVisible": true,
+      "showInFooter": true,
+      "sortOrder": 0,
+      "children": []
+    },
+    {
+      "id": "media",
+      "label": "Media Hub",
+      "to": "/media",
+      "isExternal": false,
+      "openInNewTab": false,
+      "isVisible": true,
+      "showInFooter": true,
+      "sortOrder": 1,
+      "children": []
+    },
+    {
+      "id": "gallery",
+      "label": "Gallery",
+      "to": "/gallery",
+      "isExternal": false,
+      "openInNewTab": false,
+      "isVisible": true,
+      "showInFooter": true,
+      "sortOrder": 2,
+      "children": []
+    },
+    {
+      "id": "leaders",
+      "label": "Key Leaders",
+      "to": "/leaders",
+      "isExternal": false,
+      "openInNewTab": false,
+      "isVisible": true,
+      "showInFooter": true,
+      "sortOrder": 3,
+      "children": []
+    },
+    {
+      "id": "initiatives",
+      "label": "Initiatives",
+      "to": "/initiatives",
+      "isExternal": false,
+      "openInNewTab": false,
+      "isVisible": true,
+      "showInFooter": true,
+      "sortOrder": 4,
+      "children": [
+        {
+          "id": "init-all",
+          "label": "All Initiatives & Projects",
+          "description": "Overview of SPIN ventures, awards & jobs",
+          "to": "/initiatives",
+          "isExternal": false,
+          "openInNewTab": false,
+          "isVisible": true,
+          "sortOrder": 0
+        },
+        {
+          "id": "init-psepri",
+          "label": "PSEPRI Research Partnership",
+          "description": "2026 Investor Concept & 22-Slide Deck",
+          "to": "/initiatives#psepri",
+          "isExternal": false,
+          "openInNewTab": false,
+          "isVisible": true,
+          "sortOrder": 1
+        },
+        {
+          "id": "init-jobs",
+          "label": "SPIN Jobs & Careers",
+          "description": "Newsroom, chapter & field survey roles",
+          "to": "/initiatives#spin-jobs",
+          "isExternal": false,
+          "openInNewTab": false,
+          "isVisible": true,
+          "sortOrder": 2
+        },
+        {
+          "id": "init-gawad",
+          "label": "Gawad Parangal 2026",
+          "description": "Annual Awards Program & Deck",
+          "to": "/gallery#gawad-parangal",
+          "isExternal": false,
+          "openInNewTab": false,
+          "isVisible": true,
+          "sortOrder": 3
+        }
+      ]
+    },
+    {
+      "id": "about",
+      "label": "About Us",
+      "to": "/about",
+      "isExternal": false,
+      "openInNewTab": false,
+      "isVisible": true,
+      "showInFooter": true,
+      "sortOrder": 5,
+      "children": []
+    },
+    {
+      "id": "contact",
+      "label": "News Desk",
+      "to": "/contact",
+      "isExternal": false,
+      "openInNewTab": false,
+      "isVisible": true,
+      "showInFooter": true,
+      "sortOrder": 6,
+      "children": []
+    }
+  ]
+}

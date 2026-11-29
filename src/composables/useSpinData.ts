@@ -4,6 +4,7 @@ import { clearSpinDataCache, fetchAllSpinData, getLastDataSource } from '@/servi
 // Gene - Nov, 19, 2026: Import PositiveNewsItem and PublicInfoData for global reactive store
 // Gene - Nov, 20, 2026: Import DirectoryLevel and GalleryData for Key Leaders Directory and SPIN Gallery
 // Gene - Nov, 23, 2026: Import InitiativesData for SPIN Initiatives, PSEPRI, and SPIN Jobs
+/*
 import type {
   AboutData,
   DirectoryLevel,
@@ -16,6 +17,23 @@ import type {
   ShowProgram,
   SiteConfig,
 } from '@/types/spin'
+*/
+// Gene - Nov, 29, 2026: Import CustomPage, NavigationConfig, and default steady-Home navigation config
+import type {
+  AboutData,
+  CustomPage,
+  DirectoryLevel,
+  GalleryData,
+  InitiativesData,
+  LiveBroadcastConfig,
+  MediaItem,
+  NavigationConfig,
+  PositiveNewsItem,
+  PublicInfoData,
+  ShowProgram,
+  SiteConfig,
+} from '@/types/spin'
+import { DEFAULT_NAVIGATION_CONFIG } from '@/utils/navigation'
 
 const site = ref<SiteConfig | null>(null)
 const shows = ref<ShowProgram[]>([])
@@ -31,6 +49,9 @@ const gallery = ref<GalleryData | null>(null)
 const initiatives = ref<InitiativesData | null>(null)
 // Gene - Nov, 28, 2026: Reactive refs for admin-controlled Live Broadcast and active data source
 const liveBroadcast = ref<LiveBroadcastConfig | null>(null)
+// Gene - Nov, 29, 2026: Reactive refs for data-driven navigation and custom CMS pages
+const navigation = ref<NavigationConfig>(DEFAULT_NAVIGATION_CONFIG)
+const customPages = ref<CustomPage[]>([])
 const dataSource = ref<'supabase' | 'static'>('static')
 const loading = ref(false)
 const loaded = ref(false)
@@ -57,6 +78,9 @@ export function useSpinData() {
       initiatives.value = bundle.initiatives
       // Gene - Nov, 28, 2026: Populate liveBroadcast override and data source flag
       liveBroadcast.value = bundle.liveBroadcast
+      // Gene - Nov, 29, 2026: Populate data-driven navigation and custom CMS pages
+      navigation.value = bundle.navigation
+      customPages.value = bundle.customPages
       dataSource.value = getLastDataSource()
       loaded.value = true
     } catch (err) {
@@ -107,6 +131,7 @@ export function useSpinData() {
     loadSpinData,
   }
   */
+  /*
   // Gene - Nov, 28, 2026: Expose liveBroadcast, dataSource, and reloadSpinData
   return {
     site,
@@ -119,6 +144,28 @@ export function useSpinData() {
     gallery,
     initiatives,
     liveBroadcast,
+    dataSource,
+    loading,
+    loaded,
+    error,
+    loadSpinData,
+    reloadSpinData,
+  }
+  */
+  // Gene - Nov, 29, 2026: Expose navigation and customPages reactive refs
+  return {
+    site,
+    shows,
+    media,
+    about,
+    positiveNews,
+    publicInfo,
+    leaders,
+    gallery,
+    initiatives,
+    liveBroadcast,
+    navigation,
+    customPages,
     dataSource,
     loading,
     loaded,

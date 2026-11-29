@@ -80,6 +80,13 @@ async function main() {
   const positiveNews = readJson('positive-news.json')
   const leadersLevels = readJson('leaders.json')
   const gallery = readJson('gallery.json')
+  // Gene - Nov, 29, 2026: Optionally read navigation and custom-pages static seeds when present
+  const navigation = fs.existsSync(path.join(dataDir, 'navigation.json'))
+    ? readJson('navigation.json')
+    : null
+  const customPages = fs.existsSync(path.join(dataDir, 'custom-pages.json'))
+    ? readJson('custom-pages.json')
+    : null
 
   console.log('Seeding live_broadcasts default row...')
   await upsertRows('live_broadcasts', [
@@ -102,6 +109,7 @@ async function main() {
   console.log('Seeding site_sections...')
   const leaderLevelsMeta = leadersLevels.map(({ leaders: _omit, ...level }) => level)
   const { albums: _albumsOmit, ...galleryMeta } = gallery
+  /*
   await upsertRows(
     'site_sections',
     [
@@ -114,6 +122,19 @@ async function main() {
     ],
     'key',
   )
+  */
+  // Gene - Nov, 29, 2026: Seed navigation and custom_pages into site_sections alongside existing sections
+  const sectionRows = [
+    { key: 'site', data: site },
+    { key: 'about', data: about },
+    { key: 'public_info', data: publicInfo },
+    { key: 'initiatives', data: initiatives },
+    { key: 'gallery_meta', data: galleryMeta },
+    { key: 'leader_levels', data: leaderLevelsMeta },
+    ...(navigation ? [{ key: 'navigation', data: navigation }] : []),
+    ...(customPages ? [{ key: 'custom_pages', data: customPages }] : []),
+  ]
+  await upsertRows('site_sections', sectionRows, 'key')
 
   console.log(`Seeding ${shows.length} shows...`)
   await upsertRows(

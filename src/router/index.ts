@@ -73,6 +73,13 @@ const router = createRouter({
       component: ContactView,
       meta: { title: 'Contact Us | SPIN Media TV Philippines' },
     },
+    // Gene - Nov, 29, 2026: Add public Custom CMS Page route before /admin and catch-all
+    {
+      path: '/page/:slug',
+      name: 'custom-page',
+      component: () => import('@/views/CustomPageView.vue'),
+      meta: { title: 'SPIN Media TV Philippines' },
+    },
     // Gene - Nov, 28, 2026: Hidden lazy-loaded /admin login & console routes (never linked in public nav)
     {
       path: '/admin/login',
@@ -156,6 +163,18 @@ const router = createRouter({
           component: () => import('@/views/admin/AdminUsersPanel.vue'),
           meta: {
             title: 'Users & Roles | SPIN Admin',
+            layout: 'admin',
+            requiresAuth: true,
+            requiresAdminOrAbove: true,
+          },
+        },
+        // Gene - Nov, 29, 2026: Add Menus & Pages manager route gated to admin and super_admin
+        {
+          path: 'menus',
+          name: 'admin-menus',
+          component: () => import('@/views/admin/AdminMenusPanel.vue'),
+          meta: {
+            title: 'Menus & Pages | SPIN Admin',
             layout: 'admin',
             requiresAuth: true,
             requiresAdminOrAbove: true,

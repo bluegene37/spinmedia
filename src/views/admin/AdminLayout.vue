@@ -40,6 +40,7 @@ import {
 } from 'lucide-vue-next'
 */
 // Gene - Nov, 28, 2026: Add Users icon for Super Admin Users & Roles nav link
+/*
 import {
   CalendarClock,
   CheckCircle2,
@@ -48,6 +49,26 @@ import {
   Globe,
   KeyRound,
   Layers,
+  LogOut,
+  Menu,
+  Moon,
+  Radio,
+  RefreshCw,
+  Sun,
+  Users,
+  X,
+} from 'lucide-vue-next'
+*/
+// Gene - Nov, 29, 2026: Import ListTree icon for Menus & Pages sidebar navigation item
+import {
+  CalendarClock,
+  CheckCircle2,
+  ExternalLink,
+  Film,
+  Globe,
+  KeyRound,
+  Layers,
+  ListTree,
   LogOut,
   Menu,
   Moon,
@@ -139,12 +160,33 @@ const visibleNavItems = computed(() => {
   return items
 })
 */
+/*
 // Gene - Nov, 28, 2026: Show Users & Roles for both super_admin and admin (admin scoped to editor accounts)
 const visibleNavItems = computed(() => {
   const items = [
     { label: 'Live Broadcast', to: '/admin', icon: Radio, exact: true },
     ...(canManageSite.value
       ? [{ label: 'Site & URLs', to: '/admin/site', icon: Globe, exact: false }]
+      : []),
+    { label: 'Media Hub', to: '/admin/media', icon: Film, exact: false },
+    { label: 'Weekly Shows', to: '/admin/shows', icon: CalendarClock, exact: false },
+    { label: 'News, Leaders & CMS', to: '/admin/content', icon: Layers, exact: false },
+    ...(canManageUsers.value
+      ? [{ label: 'Users & Roles', to: '/admin/users', icon: Users, exact: false }]
+      : []),
+  ]
+  return items
+})
+*/
+// Gene - Nov, 29, 2026: Add Menus & Pages link under admin+ navigation items
+const visibleNavItems = computed(() => {
+  const items = [
+    { label: 'Live Broadcast', to: '/admin', icon: Radio, exact: true },
+    ...(canManageSite.value
+      ? [
+          { label: 'Site & URLs', to: '/admin/site', icon: Globe, exact: false },
+          { label: 'Menus & Pages', to: '/admin/menus', icon: ListTree, exact: false },
+        ]
       : []),
     { label: 'Media Hub', to: '/admin/media', icon: Film, exact: false },
     { label: 'Weekly Shows', to: '/admin/shows', icon: CalendarClock, exact: false },

@@ -23,6 +23,7 @@ import type {
   SpinJobOpening,
 } from '@/types/spin'
 
+/*
 export type SiteSectionKey =
   | 'site'
   | 'about'
@@ -30,6 +31,17 @@ export type SiteSectionKey =
   | 'initiatives'
   | 'gallery_meta'
   | 'leader_levels'
+*/
+// Gene - Nov, 29, 2026: Add 'navigation' and 'custom_pages' keys to site_sections CMS persistence
+export type SiteSectionKey =
+  | 'site'
+  | 'about'
+  | 'public_info'
+  | 'initiatives'
+  | 'gallery_meta'
+  | 'leader_levels'
+  | 'navigation'
+  | 'custom_pages'
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
@@ -537,9 +549,16 @@ export async function deleteJob(id: string): Promise<void> {
   if (error) throw new Error(error.message)
 }
 
+/*
 export async function uploadSpinImage(
   file: File,
   folder: 'branding' | 'leaders' | 'gallery' | 'media',
+): Promise<string> {
+*/
+// Gene - Nov, 29, 2026: Allow uploading custom CMS page images into 'pages' storage folder
+export async function uploadSpinImage(
+  file: File,
+  folder: 'branding' | 'leaders' | 'gallery' | 'media' | 'pages',
 ): Promise<string> {
   const client = requireSupabase()
   if (!file.type.startsWith('image/')) {

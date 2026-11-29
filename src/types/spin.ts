@@ -441,6 +441,60 @@ export interface SpinJobOpening {
   sortOrder?: number
 }
 
+// Gene - Nov, 29, 2026: Data-driven navigation menu, submenu, and custom CMS page types
+export interface NavSubItem {
+  id: string
+  label: string
+  description?: string
+  to: string
+  isExternal?: boolean
+  openInNewTab?: boolean
+  isVisible: boolean
+  sortOrder: number
+}
+
+export interface NavMenuItem {
+  id: string
+  label: string
+  to: string
+  isExternal?: boolean
+  openInNewTab?: boolean
+  isPinnedHome?: boolean
+  isVisible: boolean
+  showInFooter?: boolean
+  sortOrder: number
+  children: NavSubItem[]
+}
+
+export interface NavigationConfig {
+  maxDesktopVisible?: number
+  items: NavMenuItem[]
+}
+
+export interface CustomPageSection {
+  id: string
+  heading: string
+  body: string
+  imageUrl?: string
+}
+
+export interface CustomPage {
+  id: string
+  slug: string
+  badge?: string
+  title: string
+  subtitle: string
+  coverImageUrl?: string
+  body: string
+  embedUrl?: string
+  ctaLabel?: string
+  ctaUrl?: string
+  sections: CustomPageSection[]
+  isPublished: boolean
+  updatedAt?: string
+}
+
+/*
 export interface SpinBundle {
   site: SiteConfig
   shows: ShowProgram[]
@@ -452,4 +506,20 @@ export interface SpinBundle {
   gallery: GalleryData
   initiatives: InitiativesData
   liveBroadcast: LiveBroadcastConfig | null
+}
+*/
+// Gene - Nov, 29, 2026: Extended SpinBundle with data-driven navigation and customPages feeds
+export interface SpinBundle {
+  site: SiteConfig
+  shows: ShowProgram[]
+  media: MediaItem[]
+  about: AboutData
+  positiveNews: PositiveNewsItem[]
+  publicInfo: PublicInfoData
+  leaders: DirectoryLevel[]
+  gallery: GalleryData
+  initiatives: InitiativesData
+  liveBroadcast: LiveBroadcastConfig | null
+  navigation: NavigationConfig
+  customPages: CustomPage[]
 }

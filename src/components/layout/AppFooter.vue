@@ -1,12 +1,28 @@
 <script setup lang="ts">
 // Gene - Nov, 28, 2026: Track logo load fallback in footer
-import { ref } from 'vue'
+// Gene - Nov, 29, 2026: Make footer Sections column data-driven from navigation store while keeping Home steady
+import { computed, ref } from 'vue'
 import { ExternalLink, Tv } from 'lucide-vue-next'
 import { useSpinData } from '@/composables/useSpinData'
+import { isExternalNavTarget } from '@/utils/navigation'
 
-const { site, shows } = useSpinData()
+// const { site, shows } = useSpinData()
+const { site, shows, navigation } = useSpinData()
 const currentYear = new Date().getFullYear()
 const logoFailed = ref(false)
+
+const footerNavItems = computed(() =>
+  navigation.value.items
+    .filter((item) => item.isPinnedHome || (item.isVisible && item.showInFooter !== false))
+    .map((item) => ({
+      ...item,
+      footerChildren: item.isPinnedHome
+        ? []
+        : item.children
+            .filter((sub) => sub.isVisible && sub.to !== item.to)
+            .slice(0, 5),
+    })),
+)
 </script>
 
 <template>
@@ -593,6 +609,7 @@ const logoFailed = ref(false)
           </ul>
           -->
           <!-- Gene - Nov, 23, 2026: Replace SPIN Jobs footer link with Initiatives & Programs, PSEPRI Partnership, and SPIN Jobs -->
+          <!--
           <ul class="mt-3 space-y-2 text-sm">
             <li>
               <RouterLink to="/" class="transition hover:text-white">
@@ -639,6 +656,47 @@ const logoFailed = ref(false)
                 News Desk &amp; Inquiries
               </RouterLink>
             </li>
+          </ul>
+          -->
+          <!-- Gene - Nov, 29, 2026: Render footer navigation sections dynamically from navigation store -->
+          <ul class="mt-3 space-y-2 text-sm">
+            <template v-for="item in footerNavItems" :key="item.id">
+              <li>
+                <a
+                  v-if="isExternalNavTarget(item.to, item.isExternal)"
+                  :href="item.to"
+                  :target="item.openInNewTab !== false ? '_blank' : undefined"
+                  :rel="item.openInNewTab !== false ? 'noopener noreferrer' : undefined"
+                  class="inline-flex items-center gap-1 transition hover:text-white"
+                >
+                  <span>{{ item.label }}</span>
+                  <ExternalLink class="h-3 w-3 opacity-70" />
+                </a>
+                <RouterLink v-else :to="item.to" class="transition hover:text-white">
+                  {{ item.label }}
+                </RouterLink>
+              </li>
+
+              <li
+                v-for="sub in item.footerChildren"
+                :key="sub.id"
+                class="pl-3 text-xs text-slate-400"
+              >
+                <a
+                  v-if="isExternalNavTarget(sub.to, sub.isExternal)"
+                  :href="sub.to"
+                  :target="sub.openInNewTab !== false ? '_blank' : undefined"
+                  :rel="sub.openInNewTab !== false ? 'noopener noreferrer' : undefined"
+                  class="inline-flex items-center gap-1 transition hover:text-white"
+                >
+                  <span>&bull; {{ sub.label }}</span>
+                  <ExternalLink class="h-2.5 w-2.5 opacity-70" />
+                </a>
+                <RouterLink v-else :to="sub.to" class="transition hover:text-white">
+                  &bull; {{ sub.label }}
+                </RouterLink>
+              </li>
+            </template>
           </ul>
         </div>
 
