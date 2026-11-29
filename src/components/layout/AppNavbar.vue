@@ -831,10 +831,18 @@ const isDuplicateParentLink = (parentTo: string, subTo: string) =>
           >
             SPIN Media
           </span>
+          <!--
           <span
             class="hidden rounded-full bg-crimson/12 px-2 py-0.5 text-[10px] font-bold tracking-wider text-crimson uppercase sm:inline-block dark:bg-crimson-bright/20 dark:text-crimson-bright"
           >
             PH
+          </span>
+          -->
+          <!-- Gene - Nov, 29, 2026: Update navbar brand badge text from PH to TV (SPIN Media TV) -->
+          <span
+            class="hidden rounded-full bg-crimson/12 px-2 py-0.5 text-[10px] font-bold tracking-wider text-crimson uppercase sm:inline-block dark:bg-crimson-bright/20 dark:text-crimson-bright"
+          >
+            TV
           </span>
         </div>
       </RouterLink>
