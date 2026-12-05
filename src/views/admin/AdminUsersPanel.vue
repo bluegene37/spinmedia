@@ -3,6 +3,7 @@
 // import { onMounted, reactive, ref } from 'vue'
 // Gene - Nov, 28, 2026: Import computed to filter super_admin accounts out of non-super_admin user list
 import { computed, onMounted, reactive, ref } from 'vue'
+/*
 import {
   Check,
   CheckCircle2,
@@ -10,6 +11,24 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Pencil,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  X,
+} from 'lucide-vue-next'
+*/
+// Gene - Dec, 5, 2026: Import Mail icon for per-user password reset email button
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Mail,
   Pencil,
   Plus,
   RefreshCw,
@@ -29,7 +48,11 @@ import type { AdminRole, AdminUserRecord } from '@/types/spin'
 
 // const { adminProfile } = useAdminAuth()
 // Gene - Nov, 28, 2026: Allow admin role to manage editor accounts while protecting admin and super_admin rows
+/*
 const { adminProfile, isSuperAdmin } = useAdminAuth()
+*/
+// Gene - Dec, 5, 2026: Pull sendPasswordReset from useAdminAuth for per-user reset emails
+const { adminProfile, isSuperAdmin, sendPasswordReset } = useAdminAuth()
 
 function canModifyMember(member: AdminUserRecord): boolean {
   return isSuperAdmin.value || member.role === 'editor'
@@ -291,6 +314,33 @@ async function handleSaveResetPassword() {
     }
   } finally {
     saving.value = false
+  }
+}
+
+// Gene - Dec, 5, 2026: Track and send per-user Supabase password reset emails
+const sendingResetUserId = ref<string | null>(null)
+
+async function handleSendResetEmail(user: AdminUserRecord) {
+  if (!canModifyMember(user) || sendingResetUserId.value) return
+  if (!window.confirm(`Send a password reset link to "${user.email}"?`)) return
+
+  statusMessage.value = null
+  sendingResetUserId.value = user.userId
+  try {
+    const res = await sendPasswordReset(user.email)
+    if (!res.ok) {
+      statusMessage.value = {
+        type: 'err',
+        text: res.error || 'Unable to send password reset email.',
+      }
+      return
+    }
+    statusMessage.value = {
+      type: 'ok',
+      text: `Sent password reset link to ${user.email}.`,
+    }
+  } finally {
+    sendingResetUserId.value = null
   }
 }
 
@@ -574,10 +624,18 @@ onMounted(() => {
       class="flex items-start gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-3.5 text-xs text-slate-600 dark:border-white/10 dark:bg-slate-900 dark:text-slate-400"
     >
       <ShieldCheck class="mt-0.5 h-4 w-4 shrink-0 text-crimson dark:text-crimson-bright" />
+      <!--
       <span>
         Supabase Auth one-way hashes passwords (existing passwords are never stored in plaintext).
         Use the eye toggle when creating a user or click <strong>Set Password</strong> on any user
         to assign and view a new password.
+      </span>
+      -->
+      <!-- Gene - Dec, 5, 2026: Mention Send Reset Email option in security note -->
+      <span>
+        Supabase Auth one-way hashes passwords (existing passwords are never stored in plaintext).
+        Use the eye toggle when creating a user, click <strong>Set Password</strong> to assign and
+        copy a new password, or click <strong>Send Reset Email</strong> to email a recovery link.
       </span>
     </div>
 
@@ -643,6 +701,19 @@ onMounted(() => {
               >
                 <KeyRound class="h-3.5 w-3.5" />
                 <span>Set Password</span>
+              </button>
+              <!-- Gene - Dec, 5, 2026: Send Supabase password reset email for this user -->
+              <button
+                type="button"
+                :disabled="sendingResetUserId !== null"
+                :title="`Send password reset link to ${member.email}`"
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:text-slate-200 dark:hover:bg-white/10"
+                @click="handleSendResetEmail(member)"
+              >
+                <Mail class="h-3.5 w-3.5" />
+                <span>{{
+                  sendingResetUserId === member.userId ? 'Sending...' : 'Send Reset Email'
+                }}</span>
               </button>
               <button
                 type="button"
