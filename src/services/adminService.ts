@@ -621,11 +621,24 @@ export async function fetchAdminUsers(): Promise<AdminUserRecord[]> {
   return res.users ?? []
 }
 
+/*
 export async function createAdminUser(payload: {
   email: string
   displayName: string
   role: AdminRole
   password: string
+}): Promise<AdminUserRecord> {
+  const res = await callAdminUsersApi<{ user: AdminUserRecord }>('POST', payload)
+  return res.user
+}
+*/
+// Gene - Dec, 5, 2026: Allow creating users via email invite without a preset password
+export async function createAdminUser(payload: {
+  email: string
+  displayName: string
+  role: AdminRole
+  password?: string
+  sendInvite?: boolean
 }): Promise<AdminUserRecord> {
   const res = await callAdminUsersApi<{ user: AdminUserRecord }>('POST', payload)
   return res.user

@@ -4,9 +4,17 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 type AdminRole = 'super_admin' | 'admin' | 'editor'
 const VALID_ROLES = new Set<AdminRole>(['super_admin', 'admin', 'editor'])
 
+/*
 interface EnvOverrides {
   supabaseUrl?: string
   serviceRoleKey?: string
+}
+*/
+// Gene - Dec, 5, 2026: Allow passing canonical siteUrl override for invite email redirects
+interface EnvOverrides {
+  supabaseUrl?: string
+  serviceRoleKey?: string
+  siteUrl?: string
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -38,6 +46,21 @@ function getAdminClient(envOverrides?: EnvOverrides): SupabaseClient | null {
   return createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
+}
+
+// Gene - Dec, 5, 2026: Resolve canonical production domain for auth invite and reset links
+function getSiteUrl(envOverrides?: EnvOverrides): string {
+  const configured = (
+    envOverrides?.siteUrl ||
+    process.env.SITE_URL ||
+    process.env.VITE_SITE_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    ''
+  )
+    .trim()
+    .replace(/\/+$/, '')
+
+  return configured || 'https://spinmedia.tv'
 }
 
 /*
@@ -211,6 +234,7 @@ export async function handleAdminUsersRequest(
       return jsonResponse({ users }, 200)
     }
 
+    /*
     if (method === 'POST') {
       const payload = (await request.json().catch(() => null)) as {
         email?: string
@@ -317,6 +341,190 @@ export async function handleAdminUsersRequest(
             createdAt: String(inserted.created_at),
             emailConfirmed,
           },
+        },
+        201,
+      )
+    }
+    */
+    // Gene - Dec, 5, 2026: Support optional sendInvite flow redirecting new users to spinmedia.tv
+    if (method === 'POST') {
+      const payload = (await request.json().catch(() => null)) as {
+        email?: string
+        displayName?: string
+        role?: string
+        password?: string
+        sendInvite?: boolean
+      } | null
+
+      const email = payload?.email?.trim().toLowerCase() ?? ''
+      const displayName = payload?.displayName?.trim() || 'SPIN Media Editor'
+      const role = (payload?.role?.trim() ?? 'editor') as AdminRole
+      const password = payload?.password ?? ''
+      const sendInvite = Boolean(payload?.sendInvite)
+
+      if (!isValidEmail(email)) {
+        return jsonResponse({ error: 'Enter a valid email address.' }, 400)
+      }
+      if (!VALID_ROLES.has(role)) {
+        return jsonResponse({ error: 'Invalid admin role selected.' }, 400)
+      }
+      if (authCheck.callerRole === 'admin' && role !== 'editor') {
+        return jsonResponse(
+          { error: 'Admins can only create Editor accounts. Only a Super Admin can create Admins.' },
+          403,
+        )
+      }
+      if (!sendInvite && password.length < 8) {
+        return jsonResponse({ error: 'Password must be at least 8 characters long.' }, 400)
+      }
+
+      let targetUserId = ''
+      let createdEmail = email
+      let emailConfirmed = !sendInvite
+
+      if (sendInvite) {
+        const redirectTo = `${getSiteUrl(envOverrides)}/admin/login?recovery=1`
+        const { data: invited, error: inviteErr } = await adminClient.auth.admin.inviteUserByEmail(
+          email,
+          {
+            redirectTo,
+            data: { display_name: displayName },
+          },
+        )
+
+        if (inviteErr) {
+          const { data: listed } = await adminClient.auth.admin.listUsers({
+            page: 1,
+            perPage: 1000,
+          })
+          const existingAuth = listed?.users.find((u) => (u.email || '').toLowerCase() === email)
+          if (!existingAuth) {
+            return jsonResponse({ error: inviteErr.message }, 400)
+          }
+
+          const { data: existingAdmin } = await adminClient
+            .from('admin_users')
+            .select('user_id')
+            .eq('user_id', existingAuth.id)
+            .maybeSingle()
+
+          if (existingAdmin) {
+            return jsonResponse({ error: 'An admin user with this email already exists.' }, 409)
+          }
+
+          const { data: updatedAuth, error: updErr } = await adminClient.auth.admin.updateUserById(
+            existingAuth.id,
+            {
+              user_metadata: { display_name: displayName },
+            },
+          )
+          if (updErr || !updatedAuth.user) {
+            return jsonResponse(
+              { error: updErr?.message || 'Unable to attach existing user.' },
+              400,
+            )
+          }
+
+          const { error: resetErr } = await adminClient.auth.resetPasswordForEmail(email, {
+            redirectTo,
+          })
+          if (resetErr) {
+            return jsonResponse({ error: resetErr.message }, 400)
+          }
+
+          targetUserId = updatedAuth.user.id
+          createdEmail = updatedAuth.user.email || email
+          emailConfirmed = Boolean(updatedAuth.user.email_confirmed_at)
+        } else if (invited.user) {
+          targetUserId = invited.user.id
+          createdEmail = invited.user.email || email
+          emailConfirmed = Boolean(invited.user.email_confirmed_at)
+        }
+      } else {
+        const { data: created, error: createErr } = await adminClient.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: true,
+          user_metadata: { display_name: displayName },
+        })
+
+        if (createErr) {
+          const { data: listed } = await adminClient.auth.admin.listUsers({
+            page: 1,
+            perPage: 1000,
+          })
+          const existingAuth = listed?.users.find((u) => (u.email || '').toLowerCase() === email)
+          if (!existingAuth) {
+            return jsonResponse({ error: createErr.message }, 400)
+          }
+
+          const { data: existingAdmin } = await adminClient
+            .from('admin_users')
+            .select('user_id')
+            .eq('user_id', existingAuth.id)
+            .maybeSingle()
+
+          if (existingAdmin) {
+            return jsonResponse({ error: 'An admin user with this email already exists.' }, 409)
+          }
+
+          const { data: updatedAuth, error: updErr } = await adminClient.auth.admin.updateUserById(
+            existingAuth.id,
+            {
+              password,
+              email_confirm: true,
+              user_metadata: { display_name: displayName },
+            },
+          )
+          if (updErr || !updatedAuth.user) {
+            return jsonResponse(
+              { error: updErr?.message || 'Unable to attach existing user.' },
+              400,
+            )
+          }
+          targetUserId = updatedAuth.user.id
+          createdEmail = updatedAuth.user.email || email
+          emailConfirmed = Boolean(updatedAuth.user.email_confirmed_at)
+        } else if (created.user) {
+          targetUserId = created.user.id
+          createdEmail = created.user.email || email
+          emailConfirmed = Boolean(created.user.email_confirmed_at)
+        }
+      }
+
+      if (!targetUserId) {
+        return jsonResponse({ error: 'Unable to create auth user.' }, 500)
+      }
+
+      const { data: inserted, error: upsertErr } = await adminClient
+        .from('admin_users')
+        .upsert(
+          {
+            user_id: targetUserId,
+            email: createdEmail,
+            display_name: displayName,
+            role,
+          },
+          { onConflict: 'user_id' },
+        )
+        .select('user_id, email, display_name, role, created_at')
+        .single()
+
+      if (upsertErr || !inserted) {
+        return jsonResponse({ error: upsertErr?.message || 'Unable to save admin role.' }, 500)
+      }
+
+      return jsonResponse(
+        {
+          user: {
+            userId: String(inserted.user_id),
+            email: String(inserted.email),
+            displayName: inserted.display_name ? String(inserted.display_name) : '',
+            role: inserted.role as AdminRole,
+            createdAt: String(inserted.created_at),
+            emailConfirmed,
+          },
+          invited: sendInvite,
         },
         201,
       )

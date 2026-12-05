@@ -131,9 +131,23 @@ function adminUsersDevApiPlugin(env: Record<string, string>): Plugin {
           ).trim()
           const serviceRoleKey = (env.SUPABASE_SERVICE_ROLE_KEY || '').trim()
 
+          /*
           const webResponse = await handleAdminUsersRequest(webRequest, {
             supabaseUrl,
             serviceRoleKey,
+          })
+          */
+          // Gene - Dec, 5, 2026: Pass optional SITE_URL env override into local admin-users handler
+          const siteUrl = (
+            env.SITE_URL ||
+            env.VITE_SITE_URL ||
+            env.NEXT_PUBLIC_SITE_URL ||
+            ''
+          ).trim()
+          const webResponse = await handleAdminUsersRequest(webRequest, {
+            supabaseUrl,
+            serviceRoleKey,
+            siteUrl,
           })
 
           res.statusCode = webResponse.status

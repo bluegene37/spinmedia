@@ -246,6 +246,7 @@ router.beforeEach(async (to) => {
   return true
 })
 */
+/*
 // Gene - Dec, 5, 2026: Route password recovery callbacks to /admin/login before guestOnly redirect
 router.beforeEach(async (to) => {
   const needsAuth = to.matched.some((record) => record.meta?.requiresAuth)
@@ -264,6 +265,70 @@ router.beforeEach(async (to) => {
 
   if (isRecoveryEntry && to.path !== '/admin/login') {
     return { path: '/admin/login', query: { recovery: '1' } }
+  }
+  if (needsAuth && !isAdmin.value) {
+    return { path: '/admin/login', query: { redirect: to.fullPath } }
+  }
+  if (guestOnly && isAdmin.value && !passwordRecoveryMode.value && to.query.recovery !== '1') {
+    return { path: '/admin' }
+  }
+  if (to.matched.some((record) => record.meta?.requiresSuperAdmin) && !isSuperAdmin.value) {
+    return { path: '/admin' }
+  }
+  if (to.matched.some((record) => record.meta?.requiresAdminOrAbove) && !canManageSite.value) {
+    return { path: '/admin' }
+  }
+  return true
+})
+*/
+// Gene - Dec, 5, 2026: Route recovery, invite, confirmation, and auth error callbacks cleanly
+router.beforeEach(async (to) => {
+  const needsAuth = to.matched.some((record) => record.meta?.requiresAuth)
+  const guestOnly = to.matched.some((record) => record.meta?.guestOnly)
+  const {
+    initAdminAuth,
+    isAdmin,
+    isSuperAdmin,
+    canManageSite,
+    passwordRecoveryMode,
+    recoveryLinkError,
+    authCallbackNotice,
+  } = useAdminAuth()
+
+  const rawCallback =
+    typeof window !== 'undefined' ? `${window.location.hash}&${window.location.search}` : ''
+  const isRecoveryEntry =
+    passwordRecoveryMode.value ||
+    to.query.recovery === '1' ||
+    /(?:^|[#&?])type=(?:recovery|invite)(?:&|$)/i.test(rawCallback)
+  const isConfirmationEntry =
+    Boolean(authCallbackNotice.value) ||
+    to.query.confirmed === '1' ||
+    /(?:^|[#&?])type=(?:signup|email|email_change|magiclink)(?:&|$)/i.test(rawCallback)
+  const hasAuthLinkError =
+    Boolean(recoveryLinkError.value) || /(?:^|[#&?])error_description=/i.test(rawCallback)
+
+  if (!needsAuth && !guestOnly && !isRecoveryEntry && !isConfirmationEntry && !hasAuthLinkError) {
+    return true
+  }
+
+  await initAdminAuth()
+
+  if (isRecoveryEntry && to.path !== '/admin/login') {
+    return { path: '/admin/login', query: { recovery: '1' } }
+  }
+  if (hasAuthLinkError && to.path !== '/admin/login') {
+    return { path: '/admin/login' }
+  }
+  if (isConfirmationEntry) {
+    if (isAdmin.value) {
+      return to.path.startsWith('/admin') && to.path !== '/admin/login'
+        ? true
+        : { path: '/admin' }
+    }
+    if (to.path !== '/admin/login') {
+      return { path: '/admin/login', query: { confirmed: '1' } }
+    }
   }
   if (needsAuth && !isAdmin.value) {
     return { path: '/admin/login', query: { redirect: to.fullPath } }

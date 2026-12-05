@@ -1,7 +1,11 @@
 // Gene - Nov, 28, 2026: Singleton Supabase admin authentication and allowlist verification composable
 import { computed, ref } from 'vue'
 import type { User } from '@supabase/supabase-js'
+/*
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
+*/
+// Gene - Dec, 5, 2026: Import canonical redirect URL builder for email reset links
+import { getAuthRedirectUrl, isSupabaseConfigured, supabase } from '@/lib/supabase'
 import type { AdminUserProfile } from '@/types/spin'
 
 const user = ref<User | null>(null)
@@ -26,6 +30,7 @@ function parseUrlAuthError(): string | null {
   return null
 }
 
+/*
 function urlHasRecoverySignal(): boolean {
   if (typeof window === 'undefined') return false
   if (parseUrlAuthError()) return false
@@ -45,6 +50,55 @@ function urlHasRecoverySignal(): boolean {
 
 const passwordRecoveryMode = ref(urlHasRecoverySignal())
 const recoveryLinkError = ref<string | null>(parseUrlAuthError())
+*/
+// Gene - Dec, 5, 2026: Detect recovery, invite, and email confirmation callbacks from URL params
+function urlHasRecoverySignal(): boolean {
+  if (typeof window === 'undefined') return false
+  if (parseUrlAuthError()) return false
+  const sources = [
+    window.location.hash.replace(/^#/, ''),
+    window.location.search.replace(/^\?/, ''),
+  ]
+  for (const raw of sources) {
+    if (!raw) continue
+    const params = new URLSearchParams(raw)
+    const linkType = params.get('type')
+    if (linkType === 'recovery' || linkType === 'invite' || params.get('recovery') === '1') {
+      return true
+    }
+  }
+  return false
+}
+
+function urlHasConfirmationSignal(): boolean {
+  if (typeof window === 'undefined') return false
+  if (parseUrlAuthError()) return false
+  const sources = [
+    window.location.hash.replace(/^#/, ''),
+    window.location.search.replace(/^\?/, ''),
+  ]
+  for (const raw of sources) {
+    if (!raw) continue
+    const params = new URLSearchParams(raw)
+    const linkType = params.get('type')
+    if (
+      linkType === 'signup' ||
+      linkType === 'email' ||
+      linkType === 'email_change' ||
+      linkType === 'magiclink' ||
+      params.get('confirmed') === '1'
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+const passwordRecoveryMode = ref(urlHasRecoverySignal())
+const recoveryLinkError = ref<string | null>(parseUrlAuthError())
+const authCallbackNotice = ref<string | null>(
+  urlHasConfirmationSignal() ? 'Email confirmed. Sign in below to continue.' : null,
+)
 
 let initPromise: Promise<void> | null = null
 let listenerRegistered = false
@@ -237,6 +291,7 @@ export function useAdminAuth() {
     authError.value = null
   }
   */
+  /*
   // Gene - Dec, 5, 2026: Clear password recovery flags alongside session state on sign-out
   const signOut = async (): Promise<void> => {
     if (supabase) {
@@ -286,6 +341,52 @@ export function useAdminAuth() {
   const clearPasswordRecovery = (): void => {
     passwordRecoveryMode.value = false
     recoveryLinkError.value = null
+  }
+  */
+  // Gene - Dec, 5, 2026: Use spinmedia.tv redirect URL for resets and clear callback notice on reset/sign-out
+  const signOut = async (): Promise<void> => {
+    if (supabase) {
+      await supabase.auth.signOut()
+    }
+    user.value = null
+    adminProfile.value = null
+    authError.value = null
+    passwordRecoveryMode.value = false
+    recoveryLinkError.value = null
+    authCallbackNotice.value = null
+  }
+
+  const sendPasswordReset = async (email: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!isSupabaseConfigured || !supabase) {
+      return { ok: false, error: 'Supabase is not configured.' }
+    }
+    const trimmedEmail = email.trim()
+    if (!trimmedEmail) {
+      return { ok: false, error: 'Enter your admin email address first.' }
+    }
+
+    authLoading.value = true
+    try {
+      const redirectTo = getAuthRedirectUrl('/admin/login?recovery=1')
+      const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, { redirectTo })
+      if (error) {
+        return { ok: false, error: error.message }
+      }
+      return { ok: true }
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to send password reset email.',
+      }
+    } finally {
+      authLoading.value = false
+    }
+  }
+
+  const clearPasswordRecovery = (): void => {
+    passwordRecoveryMode.value = false
+    recoveryLinkError.value = null
+    authCallbackNotice.value = null
   }
 
   // Gene - Nov, 28, 2026: Allow signed-in admin to change their temporary/current password from /admin
@@ -377,6 +478,7 @@ export function useAdminAuth() {
     updatePassword,
   }
   */
+  /*
   // Gene - Dec, 5, 2026: Expose password recovery state and reset helpers
   return {
     user,
@@ -391,6 +493,29 @@ export function useAdminAuth() {
     authError,
     passwordRecoveryMode,
     recoveryLinkError,
+    initAdminAuth,
+    signIn,
+    signOut,
+    sendPasswordReset,
+    updatePassword,
+    clearPasswordRecovery,
+  }
+  */
+  // Gene - Dec, 5, 2026: Also expose authCallbackNotice for email confirmation links
+  return {
+    user,
+    adminProfile,
+    isAdmin,
+    isSuperAdmin,
+    canManageSite,
+    canManageUsers,
+    isSupabaseConfigured,
+    authLoading,
+    authReady,
+    authError,
+    passwordRecoveryMode,
+    recoveryLinkError,
+    authCallbackNotice,
     initAdminAuth,
     signIn,
     signOut,

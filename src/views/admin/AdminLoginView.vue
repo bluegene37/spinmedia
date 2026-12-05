@@ -46,6 +46,7 @@ const { site } = useSpinData()
 /*
 const { signIn, authLoading, authError, isSupabaseConfigured } = useAdminAuth()
 */
+/*
 // Gene - Dec, 5, 2026: Pull recovery state and password reset helpers from auth composable
 const {
   adminProfile,
@@ -57,6 +58,23 @@ const {
   clearPasswordRecovery,
   passwordRecoveryMode,
   recoveryLinkError,
+  authLoading,
+  authError,
+  isSupabaseConfigured,
+} = useAdminAuth()
+*/
+// Gene - Dec, 5, 2026: Pull authCallbackNotice alongside existing recovery and reset helpers
+const {
+  adminProfile,
+  isAdmin,
+  signIn,
+  signOut,
+  sendPasswordReset,
+  updatePassword,
+  clearPasswordRecovery,
+  passwordRecoveryMode,
+  recoveryLinkError,
+  authCallbackNotice,
   authLoading,
   authError,
   isSupabaseConfigured,
@@ -182,12 +200,23 @@ onMounted(() => {
   }
 })
 */
+/*
 // Gene - Dec, 5, 2026: Run initial DB check and clear auth tokens or error hashes from the URL bar
 onMounted(() => {
   if (isSupabaseConfigured) {
     void runDbHealthCheck()
   }
   if (passwordRecoveryMode.value || recoveryLinkError.value) {
+    stripAuthHashFromUrl()
+  }
+})
+*/
+// Gene - Dec, 5, 2026: Also strip auth hash when landing on email confirmation callbacks
+onMounted(() => {
+  if (isSupabaseConfigured) {
+    void runDbHealthCheck()
+  }
+  if (passwordRecoveryMode.value || recoveryLinkError.value || authCallbackNotice.value) {
     stripAuthHashFromUrl()
   }
 })
@@ -233,6 +262,13 @@ async function handleSubmit() {
   }
 }
 */
+// Gene - Dec, 5, 2026: Surface email confirmation notice when returning from verification link
+const confirmationNotice = computed(
+  () =>
+    authCallbackNotice.value ||
+    (route.query.confirmed === '1' ? 'Email confirmed. Sign in below to continue.' : null),
+)
+
 // Gene - Dec, 5, 2026: Combine sign-in, invalid recovery link, and URL auth errors cleanly
 const signInAlertError = computed(() => {
   if (localError.value) return localError.value
@@ -254,6 +290,7 @@ function openResetMode() {
   viewMode.value = 'request-reset'
 }
 
+/*
 async function backToSignIn() {
   viewMode.value = 'signin'
   resetFeedback.value = null
@@ -262,6 +299,19 @@ async function backToSignIn() {
     clearPasswordRecovery()
   }
   if (route.query.recovery === '1') {
+    await router.replace('/admin/login')
+  }
+}
+*/
+// Gene - Dec, 5, 2026: Clean both recovery and confirmed query flags when returning to sign-in
+async function backToSignIn() {
+  viewMode.value = 'signin'
+  resetFeedback.value = null
+  localError.value = null
+  if (!isAdmin.value) {
+    clearPasswordRecovery()
+  }
+  if (route.query.recovery === '1' || route.query.confirmed === '1') {
     await router.replace('/admin/login')
   }
 }
@@ -726,6 +776,15 @@ async function handleSubmit() {
         >
           <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />
           <span>{{ signInAlertError }}</span>
+        </div>
+
+        <!-- Gene - Dec, 5, 2026: Show confirmation notice when returning from email verification -->
+        <div
+          v-else-if="confirmationNotice"
+          class="flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-200"
+        >
+          <CheckCircle2 class="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{{ confirmationNotice }}</span>
         </div>
 
         <div>

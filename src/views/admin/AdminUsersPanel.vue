@@ -80,11 +80,21 @@ const copiedShare = ref(false)
 // Add User modal/panel
 const showAddForm = ref(false)
 const showAddPassword = ref(false)
+/*
 const addForm = reactive({
   email: '',
   displayName: '',
   role: 'editor' as AdminRole,
   password: '',
+})
+*/
+// Gene - Dec, 5, 2026: Support optional sendInvite toggle when creating admin users
+const addForm = reactive({
+  email: '',
+  displayName: '',
+  role: 'editor' as AdminRole,
+  password: '',
+  sendInvite: false,
 })
 
 // Edit Role / Display Name modal
@@ -189,6 +199,7 @@ async function loadUsers() {
   }
 }
 
+/*
 function openAddForm() {
   addForm.email = ''
   addForm.displayName = ''
@@ -217,6 +228,74 @@ async function handleCreateUser() {
       role: addForm.role,
       password: plainPassword,
     })
+
+    shareableCredentials.value = {
+      email: created.email,
+      role: created.role,
+      password: plainPassword,
+      label: 'New User Credentials Ready',
+    }
+    showSharePassword.value = false
+    showAddForm.value = false
+    await loadUsers()
+    statusMessage.value = {
+      type: 'ok',
+      text: `Created ${created.email} (${roleLabel(created.role)}).`,
+    }
+  } catch (err) {
+    statusMessage.value = {
+      type: 'err',
+      text: err instanceof Error ? err.message : 'Unable to create user.',
+    }
+  } finally {
+    saving.value = false
+  }
+}
+*/
+// Gene - Dec, 5, 2026: Support creating users via email invite linking to spinmedia.tv
+function openAddForm() {
+  addForm.email = ''
+  addForm.displayName = ''
+  addForm.role = 'editor'
+  addForm.password = generateStrongPassword()
+  addForm.sendInvite = false
+  showAddPassword.value = true
+  showAddForm.value = true
+}
+
+async function handleCreateUser() {
+  statusMessage.value = null
+  if (!addForm.email.trim() || (!addForm.sendInvite && addForm.password.length < 8)) {
+    statusMessage.value = {
+      type: 'err',
+      text: addForm.sendInvite
+        ? 'Enter a valid email address.'
+        : 'Valid email and at least an 8-character password are required.',
+    }
+    return
+  }
+
+  saving.value = true
+  try {
+    const plainPassword = addForm.password
+    const created = await createAdminUser({
+      email: addForm.email.trim(),
+      displayName: addForm.displayName.trim() || 'SPIN Media Editor',
+      role: addForm.role,
+      sendInvite: addForm.sendInvite,
+      ...(addForm.sendInvite ? {} : { password: plainPassword }),
+    })
+
+    if (addForm.sendInvite) {
+      shareableCredentials.value = null
+      showAddForm.value = false
+      await loadUsers()
+      statusMessage.value = {
+        type: 'ok',
+        text: `Invited ${created.email} (${roleLabel(created.role)}). They will receive an email linking to spinmedia.tv to set their password.`,
+      }
+      return
+    }
 
     shareableCredentials.value = {
       email: created.email,
@@ -564,6 +643,7 @@ onMounted(() => {
         </div>
       </div>
 
+      <!--
       <div>
         <div class="mb-1 flex items-center justify-between gap-2">
           <label class="text-xs font-bold uppercase">Initial Password * (Min 8 chars)</label>
@@ -614,6 +694,89 @@ onMounted(() => {
             @click="handleCreateUser"
           >
             {{ saving ? 'Creating...' : 'Create User' }}
+          </button>
+        </div>
+      </div>
+      -->
+      <!-- Gene - Dec, 5, 2026: Allow inviting users via email to set password on spinmedia.tv -->
+      <div class="space-y-3">
+        <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold">
+          <input
+            v-model="addForm.sendInvite"
+            type="checkbox"
+            class="h-4 w-4 rounded border-slate-300 text-crimson focus:ring-crimson/30"
+          />
+          <span>Send email invite (user sets password on spinmedia.tv)</span>
+        </label>
+
+        <div v-if="!addForm.sendInvite">
+          <div class="mb-1 flex items-center justify-between gap-2">
+            <label class="text-xs font-bold uppercase">Initial Password * (Min 8 chars)</label>
+            <button
+              type="button"
+              class="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-crimson hover:underline dark:text-crimson-bright"
+              @click="
+                addForm.password = generateStrongPassword();
+                showAddPassword = true;
+              "
+            >
+              <RefreshCw class="h-3 w-3" />
+              Generate Strong Password
+            </button>
+          </div>
+
+          <div class="relative">
+            <input
+              v-model="addForm.password"
+              :type="showAddPassword ? 'text' : 'password'"
+              minlength="8"
+              autocomplete="new-password"
+              class="w-full rounded-xl border border-slate-300 bg-slate-50 py-2 pr-10 pl-3.5 font-mono text-sm dark:border-white/15 dark:bg-slate-950"
+            />
+            <button
+              type="button"
+              class="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-lg p-1 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+              :aria-label="showAddPassword ? 'Hide password' : 'Show password'"
+              @click="showAddPassword = !showAddPassword"
+            >
+              <EyeOff v-if="showAddPassword" class="h-4 w-4" />
+              <Eye v-else class="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <p
+          v-else
+          class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-white/10 dark:bg-slate-950 dark:text-slate-300"
+        >
+          Supabase will email an invite link redirecting to
+          <code class="font-mono">https://spinmedia.tv/admin/login</code> so the user can set their
+          own password.
+        </p>
+
+        <div class="flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            class="cursor-pointer rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold dark:border-white/15"
+            @click="showAddForm = false"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            :disabled="saving"
+            class="cursor-pointer rounded-xl bg-crimson px-4 py-2 text-xs font-bold text-white hover:bg-crimson-dark disabled:opacity-50"
+            @click="handleCreateUser"
+          >
+            {{
+              saving
+                ? addForm.sendInvite
+                  ? 'Sending Invite...'
+                  : 'Creating...'
+                : addForm.sendInvite
+                  ? 'Send Invite & Add User'
+                  : 'Create User'
+            }}
           </button>
         </div>
       </div>

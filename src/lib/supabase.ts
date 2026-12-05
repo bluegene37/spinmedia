@@ -177,3 +177,32 @@ export async function checkSupabaseHealth(options?: {
     }
   }
 }
+
+// Gene - Dec, 5, 2026: Canonical production domain helpers for Supabase auth redirects
+export const CANONICAL_SITE_URL = 'https://spinmedia.tv'
+
+export function getAuthSiteUrl(): string {
+  const configured = (
+    import.meta.env.VITE_SITE_URL ||
+    import.meta.env.NEXT_PUBLIC_SITE_URL ||
+    ''
+  )
+    .trim()
+    .replace(/\/+$/, '')
+
+  if (configured) return configured
+
+  if (typeof window !== 'undefined') {
+    const origin = window.location.origin.replace(/\/+$/, '')
+    if (origin === 'https://spinmedia.tv' || origin === 'https://www.spinmedia.tv') {
+      return origin
+    }
+  }
+
+  return CANONICAL_SITE_URL
+}
+
+export function getAuthRedirectUrl(path = '/admin/login'): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  return `${getAuthSiteUrl()}${normalizedPath}`
+}
