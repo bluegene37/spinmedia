@@ -1,8 +1,24 @@
 <script setup lang="ts">
 // Gene - Nov, 28, 2026: Hidden /admin sign-in screen backed by Supabase Auth + admin_users allowlist
+/*
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { AlertCircle, ArrowLeft, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-vue-next'
+*/
+// Gene - Dec, 5, 2026: Import lifecycle hooks, status icons, and Supabase health check helper
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  AlertCircle,
+  ArrowLeft,
+  Database,
+  Eye,
+  EyeOff,
+  Lock,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-vue-next'
+import { checkSupabaseHealth, type SupabaseHealthResult } from '@/lib/supabase'
 import { useAdminAuth } from '@/composables/useAdminAuth'
 import { useSpinData } from '@/composables/useSpinData'
 
@@ -16,6 +32,100 @@ const password = ref('')
 const showPassword = ref(false)
 const localError = ref<string | null>(null)
 
+// Gene - Dec, 5, 2026: Track live Supabase availability on the login page
+const dbChecking = ref(isSupabaseConfigured)
+const dbHealth = ref<SupabaseHealthResult | null>(
+  isSupabaseConfigured
+    ? null
+    : {
+        state: 'unconfigured',
+        label: 'Database Not Configured',
+        detail: 'Supabase environment variables are missing.',
+        checkedAt: new Date().toISOString(),
+      },
+)
+let activeCheckController: AbortController | null = null
+let checkSeq = 0
+
+async function runDbHealthCheck() {
+  if (!isSupabaseConfigured) {
+    dbHealth.value = {
+      state: 'unconfigured',
+      label: 'Database Not Configured',
+      detail: 'Supabase environment variables are missing.',
+      checkedAt: new Date().toISOString(),
+    }
+    dbChecking.value = false
+    return
+  }
+
+  activeCheckController?.abort()
+  const controller = new AbortController()
+  activeCheckController = controller
+  const seq = ++checkSeq
+  dbChecking.value = true
+
+  try {
+    const result = await checkSupabaseHealth({ timeoutMs: 7000, signal: controller.signal })
+    if (seq === checkSeq) {
+      dbHealth.value = result
+    }
+  } finally {
+    if (seq === checkSeq) {
+      dbChecking.value = false
+      if (activeCheckController === controller) {
+        activeCheckController = null
+      }
+    }
+  }
+}
+
+const dbStatusState = computed(() =>
+  dbChecking.value ? 'checking' : (dbHealth.value?.state ?? 'unconfigured'),
+)
+
+const dbStatusCardClass = computed(() => {
+  switch (dbStatusState.value) {
+    case 'checking':
+      return 'border-slate-200/90 bg-white/90 text-slate-700 dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-300'
+    case 'online':
+      return 'border-emerald-500/30 bg-emerald-50/90 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/35 dark:text-emerald-200'
+    case 'offline':
+      return 'border-red-500/35 bg-red-50/90 text-red-900 dark:border-red-500/30 dark:bg-red-950/35 dark:text-red-200'
+    case 'degraded':
+    case 'unconfigured':
+    default:
+      return 'border-amber-500/40 bg-amber-50/90 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/35 dark:text-amber-200'
+  }
+})
+
+const dbStatusDotClass = computed(() => {
+  switch (dbStatusState.value) {
+    case 'checking':
+      return 'animate-pulse bg-slate-400 dark:bg-slate-500'
+    case 'online':
+      return 'bg-emerald-500'
+    case 'offline':
+      return 'bg-red-500'
+    case 'degraded':
+    case 'unconfigured':
+    default:
+      return 'bg-amber-500'
+  }
+})
+
+onMounted(() => {
+  if (isSupabaseConfigured) {
+    void runDbHealthCheck()
+  }
+})
+
+onBeforeUnmount(() => {
+  activeCheckController?.abort()
+  activeCheckController = null
+})
+
+/*
 async function handleSubmit() {
   localError.value = null
   if (!email.value.trim() || !password.value) {
@@ -27,6 +137,26 @@ async function handleSubmit() {
   if (ok) {
     const redirectPath = typeof route.query.redirect === 'string' ? route.query.redirect : '/admin'
     await router.replace(redirectPath.startsWith('/admin') ? redirectPath : '/admin')
+  }
+}
+*/
+// Gene - Dec, 5, 2026: Re-check DB status if sign-in fails with a network or timeout error
+async function handleSubmit() {
+  localError.value = null
+  if (!email.value.trim() || !password.value) {
+    localError.value = 'Enter both your admin email and password.'
+    return
+  }
+
+  const ok = await signIn(email.value, password.value)
+  if (ok) {
+    const redirectPath = typeof route.query.redirect === 'string' ? route.query.redirect : '/admin'
+    await router.replace(redirectPath.startsWith('/admin') ? redirectPath : '/admin')
+    return
+  }
+
+  if (authError.value && /fetch|network|timeout|offline/i.test(authError.value)) {
+    void runDbHealthCheck()
   }
 }
 </script>
@@ -73,6 +203,48 @@ async function handleSubmit() {
           <!-- Gene - Nov, 28, 2026: Reference timestamped Supabase CLI migration filename -->
           <code class="font-mono">supabase/migrations/20261128000001_initial_schema.sql</code> to enable admin
           authentication.
+        </p>
+      </div>
+
+      <!-- Gene - Dec, 5, 2026: Live Supabase connectivity status card -->
+      <div
+        role="status"
+        aria-live="polite"
+        class="rounded-2xl border p-3.5 text-xs transition-colors"
+        :class="dbStatusCardClass"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex min-w-0 items-center gap-2">
+            <Database class="h-4 w-4 shrink-0" />
+            <span class="h-2 w-2 shrink-0 rounded-full" :class="dbStatusDotClass" />
+            <span class="truncate font-bold">
+              {{ dbChecking ? 'Checking database...' : (dbHealth?.label ?? 'Database Status') }}
+            </span>
+            <span
+              v-if="!dbChecking && dbHealth?.state === 'online' && dbHealth.latencyMs"
+              class="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold"
+            >
+              {{ dbHealth.latencyMs }} ms
+            </span>
+          </div>
+
+          <button
+            v-if="isSupabaseConfigured"
+            type="button"
+            :disabled="dbChecking"
+            class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-black/10 bg-white/75 px-2.5 py-1 text-[11px] font-semibold transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:bg-slate-950/50 dark:hover:bg-slate-950/80"
+            @click="runDbHealthCheck"
+          >
+            <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': dbChecking }" />
+            <span>Re-check</span>
+          </button>
+        </div>
+        <p class="mt-1.5 text-[11px] leading-relaxed opacity-90">
+          {{
+            dbChecking
+              ? 'Checking if Supabase is awake and reachable.'
+              : (dbHealth?.detail ?? '')
+          }}
         </p>
       </div>
 

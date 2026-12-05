@@ -29,3 +29,151 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
       },
     })
   : null
+
+// Gene - Dec, 5, 2026: Lightweight REST probe to check if Supabase is awake, paused, or unreachable
+export type SupabaseHealthState = 'checking' | 'online' | 'offline' | 'degraded' | 'unconfigured'
+
+export interface SupabaseHealthResult {
+  state: Exclude<SupabaseHealthState, 'checking'>
+  label: string
+  detail: string
+  latencyMs?: number
+  checkedAt: string
+}
+
+export async function checkSupabaseHealth(options?: {
+  timeoutMs?: number
+  signal?: AbortSignal
+}): Promise<SupabaseHealthResult> {
+  const checkedAt = new Date().toISOString()
+
+  if (!isSupabaseConfigured) {
+    return {
+      state: 'unconfigured',
+      label: 'Database Not Configured',
+      detail: 'Supabase environment variables are missing.',
+      checkedAt,
+    }
+  }
+
+  const controller = new AbortController()
+  let timedOut = false
+  const timeoutMs = options?.timeoutMs ?? 7000
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+
+  const externalSignal = options?.signal
+  const onExternalAbort = () => controller.abort()
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort()
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true })
+    }
+  }
+
+  const endpoint = `${supabaseUrl.replace(/\/+$/, '')}/rest/v1/live_broadcasts?select=id&limit=1`
+  const headers: Record<string, string> = {
+    apikey: supabaseAnonKey,
+    Accept: 'application/json',
+  }
+  // Skip Bearer header for non-JWT sb_publishable_/sb_secret_ keys
+  if (!supabaseAnonKey.startsWith('sb_publishable_') && !supabaseAnonKey.startsWith('sb_secret_')) {
+    headers.Authorization = `Bearer ${supabaseAnonKey}`
+  }
+
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
+  const startedAt = now()
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      headers,
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+    const latencyMs = Math.max(1, Math.round(now() - startedAt))
+
+    if (res.ok) {
+      return {
+        state: 'online',
+        label: 'Database Online',
+        detail: 'Supabase is awake and accessible.',
+        latencyMs,
+        checkedAt,
+      }
+    }
+
+    if (res.status === 401 || res.status === 403) {
+      return {
+        state: 'degraded',
+        label: 'Database Reachable (Access Error)',
+        detail: `Supabase responded (HTTP ${res.status}), but rejected the public key or permissions.`,
+        latencyMs,
+        checkedAt,
+      }
+    }
+
+    if (res.status === 404) {
+      return {
+        state: 'degraded',
+        label: 'Database Reachable (Schema Missing)',
+        detail: 'Supabase is awake, but required tables were not found. Run the SQL migration first.',
+        latencyMs,
+        checkedAt,
+      }
+    }
+
+    if (res.status === 540 || res.status >= 500) {
+      return {
+        state: 'offline',
+        label: 'Database Offline / Paused',
+        detail: `Supabase returned HTTP ${res.status}. Free-tier projects auto-pause after inactivity; restore it in the Supabase Dashboard, then click Re-check.`,
+        latencyMs,
+        checkedAt,
+      }
+    }
+
+    return {
+      state: 'degraded',
+      label: `Database Warning (HTTP ${res.status})`,
+      detail: `Supabase responded with status ${res.status}.`,
+      latencyMs,
+      checkedAt,
+    }
+  } catch {
+    if (timedOut) {
+      return {
+        state: 'offline',
+        label: 'Database Unreachable (Timed Out)',
+        detail:
+          'Supabase did not respond in time. Free-tier projects auto-pause after inactivity; restore it in the Supabase Dashboard, then click Re-check.',
+        checkedAt,
+      }
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return {
+        state: 'offline',
+        label: 'No Internet Connection',
+        detail: 'Your browser appears offline. Reconnect and click Re-check.',
+        checkedAt,
+      }
+    }
+
+    return {
+      state: 'offline',
+      label: 'Database Offline / Paused',
+      detail:
+        'Cannot reach Supabase right now. Free-tier projects auto-pause after inactivity; resume it in the Supabase Dashboard, then click Re-check.',
+      checkedAt,
+    }
+  } finally {
+    clearTimeout(timer)
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort)
+    }
+  }
+}
