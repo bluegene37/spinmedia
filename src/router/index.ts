@@ -221,6 +221,7 @@ router.beforeEach(async (to) => {
   return true
 })
 */
+/*
 // Gene - Nov, 28, 2026: Enforce role checks (super_admin for /admin/users, admin+ for /admin/site)
 router.beforeEach(async (to) => {
   const needsAuth = to.matched.some((record) => record.meta?.requiresAuth)
@@ -234,6 +235,40 @@ router.beforeEach(async (to) => {
     return { path: '/admin/login', query: { redirect: to.fullPath } }
   }
   if (guestOnly && isAdmin.value) {
+    return { path: '/admin' }
+  }
+  if (to.matched.some((record) => record.meta?.requiresSuperAdmin) && !isSuperAdmin.value) {
+    return { path: '/admin' }
+  }
+  if (to.matched.some((record) => record.meta?.requiresAdminOrAbove) && !canManageSite.value) {
+    return { path: '/admin' }
+  }
+  return true
+})
+*/
+// Gene - Dec, 5, 2026: Route password recovery callbacks to /admin/login before guestOnly redirect
+router.beforeEach(async (to) => {
+  const needsAuth = to.matched.some((record) => record.meta?.requiresAuth)
+  const guestOnly = to.matched.some((record) => record.meta?.guestOnly)
+  const { initAdminAuth, isAdmin, isSuperAdmin, canManageSite, passwordRecoveryMode } =
+    useAdminAuth()
+  const isRecoveryEntry =
+    passwordRecoveryMode.value ||
+    to.query.recovery === '1' ||
+    (typeof window !== 'undefined' &&
+      /(?:^|[#&?])type=recovery(?:&|$)/i.test(window.location.hash || window.location.search))
+
+  if (!needsAuth && !guestOnly && !isRecoveryEntry) return true
+
+  await initAdminAuth()
+
+  if (isRecoveryEntry && to.path !== '/admin/login') {
+    return { path: '/admin/login', query: { recovery: '1' } }
+  }
+  if (needsAuth && !isAdmin.value) {
+    return { path: '/admin/login', query: { redirect: to.fullPath } }
+  }
+  if (guestOnly && isAdmin.value && !passwordRecoveryMode.value && to.query.recovery !== '1') {
     return { path: '/admin' }
   }
   if (to.matched.some((record) => record.meta?.requiresSuperAdmin) && !isSuperAdmin.value) {

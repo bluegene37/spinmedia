@@ -10,6 +10,42 @@ const authLoading = ref(false)
 const authReady = ref(false)
 const authError = ref<string | null>(null)
 
+// Gene - Dec, 5, 2026: Detect password recovery links and URL auth errors on initial page load
+function parseUrlAuthError(): string | null {
+  if (typeof window === 'undefined') return null
+  const sources = [
+    window.location.hash.replace(/^#/, ''),
+    window.location.search.replace(/^\?/, ''),
+  ]
+  for (const raw of sources) {
+    if (!raw) continue
+    const params = new URLSearchParams(raw)
+    const desc = params.get('error_description')?.trim()
+    if (desc) return desc
+  }
+  return null
+}
+
+function urlHasRecoverySignal(): boolean {
+  if (typeof window === 'undefined') return false
+  if (parseUrlAuthError()) return false
+  const sources = [
+    window.location.hash.replace(/^#/, ''),
+    window.location.search.replace(/^\?/, ''),
+  ]
+  for (const raw of sources) {
+    if (!raw) continue
+    const params = new URLSearchParams(raw)
+    if (params.get('type') === 'recovery' || params.get('recovery') === '1') {
+      return true
+    }
+  }
+  return false
+}
+
+const passwordRecoveryMode = ref(urlHasRecoverySignal())
+const recoveryLinkError = ref<string | null>(parseUrlAuthError())
+
 let initPromise: Promise<void> | null = null
 let listenerRegistered = false
 
@@ -64,6 +100,7 @@ export function useAdminAuth() {
     () => adminProfile.value?.role === 'super_admin' || adminProfile.value?.role === 'admin',
   )
 
+  /*
   const initAdminAuth = async (): Promise<void> => {
     if (!isSupabaseConfigured || !supabase) {
       authReady.value = true
@@ -91,6 +128,52 @@ export function useAdminAuth() {
             }
           })
         }
+      } catch (err) {
+        authError.value = err instanceof Error ? err.message : 'Unable to check admin session.'
+      } finally {
+        authLoading.value = false
+        authReady.value = true
+      }
+    })()
+
+    return initPromise
+  }
+  */
+  // Gene - Dec, 5, 2026: Register auth listener before getSession so PASSWORD_RECOVERY events are caught
+  const initAdminAuth = async (): Promise<void> => {
+    if (!isSupabaseConfigured || !supabase) {
+      authReady.value = true
+      return
+    }
+    if (authReady.value) return
+    if (initPromise) return initPromise
+
+    initPromise = (async () => {
+      authLoading.value = true
+      try {
+        if (!listenerRegistered) {
+          listenerRegistered = true
+          supabase.auth.onAuthStateChange((event, session) => {
+            if (event === 'PASSWORD_RECOVERY' && session?.user) {
+              passwordRecoveryMode.value = true
+              recoveryLinkError.value = null
+              void applySessionUser(session.user)
+              return
+            }
+            if (event === 'SIGNED_OUT' || !session?.user) {
+              user.value = null
+              adminProfile.value = null
+              passwordRecoveryMode.value = false
+              return
+            }
+            if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+              void applySessionUser(session.user)
+            }
+          })
+        }
+
+        const { data } = await supabase.auth.getSession()
+        await applySessionUser(data.session?.user ?? null)
       } catch (err) {
         authError.value = err instanceof Error ? err.message : 'Unable to check admin session.'
       } finally {
@@ -144,6 +227,7 @@ export function useAdminAuth() {
     }
   }
 
+  /*
   const signOut = async (): Promise<void> => {
     if (supabase) {
       await supabase.auth.signOut()
@@ -151,6 +235,57 @@ export function useAdminAuth() {
     user.value = null
     adminProfile.value = null
     authError.value = null
+  }
+  */
+  // Gene - Dec, 5, 2026: Clear password recovery flags alongside session state on sign-out
+  const signOut = async (): Promise<void> => {
+    if (supabase) {
+      await supabase.auth.signOut()
+    }
+    user.value = null
+    adminProfile.value = null
+    authError.value = null
+    passwordRecoveryMode.value = false
+    recoveryLinkError.value = null
+  }
+
+  // Gene - Dec, 5, 2026: Send password recovery email targeting /admin/login
+  const sendPasswordReset = async (email: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!isSupabaseConfigured || !supabase) {
+      return { ok: false, error: 'Supabase is not configured.' }
+    }
+    const trimmedEmail = email.trim()
+    if (!trimmedEmail) {
+      return { ok: false, error: 'Enter your admin email address first.' }
+    }
+
+    authLoading.value = true
+    try {
+      const redirectTo =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/admin/login?recovery=1`
+          : undefined
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        trimmedEmail,
+        redirectTo ? { redirectTo } : undefined,
+      )
+      if (error) {
+        return { ok: false, error: error.message }
+      }
+      return { ok: true }
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to send password reset email.',
+      }
+    } finally {
+      authLoading.value = false
+    }
+  }
+
+  const clearPasswordRecovery = (): void => {
+    passwordRecoveryMode.value = false
+    recoveryLinkError.value = null
   }
 
   // Gene - Nov, 28, 2026: Allow signed-in admin to change their temporary/current password from /admin
@@ -223,6 +358,7 @@ export function useAdminAuth() {
     updatePassword,
   }
   */
+  /*
   // Gene - Nov, 28, 2026: Expose canManageUsers alongside existing auth helpers
   return {
     user,
@@ -239,5 +375,27 @@ export function useAdminAuth() {
     signIn,
     signOut,
     updatePassword,
+  }
+  */
+  // Gene - Dec, 5, 2026: Expose password recovery state and reset helpers
+  return {
+    user,
+    adminProfile,
+    isAdmin,
+    isSuperAdmin,
+    canManageSite,
+    canManageUsers,
+    isSupabaseConfigured,
+    authLoading,
+    authReady,
+    authError,
+    passwordRecoveryMode,
+    recoveryLinkError,
+    initAdminAuth,
+    signIn,
+    signOut,
+    sendPasswordReset,
+    updatePassword,
+    clearPasswordRecovery,
   }
 }
