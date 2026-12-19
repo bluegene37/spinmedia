@@ -6,6 +6,8 @@ import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import { SPIN_YOUTUBE_CHANNEL_ID, fetchLiveYoutubeRss } from './src/utils/youtubeRss'
 import { handleAdminUsersRequest } from './api/admin-users'
+// Gene - Dec, 19, 2026: Import db-health handler for local dev parity with Vercel
+import { handleDbHealthRequest } from './api/db-health'
 import type { MediaItem } from './src/types/spin'
 
 let devFeedCache: { expiresAt: number; payload: string } | null = null
@@ -166,11 +168,82 @@ function adminUsersDevApiPlugin(env: Record<string, string>): Plugin {
   }
 }
 
+/*
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   return {
     envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
     plugins: [vue(), tailwindcss(), liveYoutubeDevApiPlugin(), adminUsersDevApiPlugin(env)],
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
+      },
+    },
+  }
+})
+*/
+// Gene - Dec, 19, 2026: Mirror /api/db-health locally in Vite dev server using loadEnv public keys
+function dbHealthDevApiPlugin(env: Record<string, string>): Plugin {
+  return {
+    name: 'spin-db-health-dev-api',
+    configureServer(server) {
+      server.middlewares.use('/api/db-health', async (req, res) => {
+        try {
+          if ((req.method || 'GET').toUpperCase() !== 'GET') {
+            res.statusCode = 405
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: 'Method not allowed.' }))
+            return
+          }
+
+          const supabaseUrl = (
+            env.SUPABASE_URL ||
+            env.VITE_SUPABASE_URL ||
+            env.NEXT_PUBLIC_SUPABASE_URL ||
+            ''
+          ).trim()
+          const supabaseAnonKey = (
+            env.SUPABASE_PUBLISHABLE_KEY ||
+            env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+            env.VITE_SUPABASE_ANON_KEY ||
+            env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+            env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+            env.SUPABASE_ANON_KEY ||
+            ''
+          ).trim()
+
+          const webResponse = await handleDbHealthRequest({
+            supabaseUrl,
+            supabaseAnonKey,
+          })
+
+          res.statusCode = webResponse.status
+          webResponse.headers.forEach((value, key) => {
+            res.setHeader(key, value)
+          })
+          res.end(await webResponse.text())
+        } catch (err) {
+          console.error('[vite-dev /api/db-health] Unexpected error:', err)
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ error: 'Local dev /api/db-health middleware failed.' }))
+        }
+      })
+    },
+  }
+}
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '')
+  return {
+    envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
+    plugins: [
+      vue(),
+      tailwindcss(),
+      liveYoutubeDevApiPlugin(),
+      adminUsersDevApiPlugin(env),
+      dbHealthDevApiPlugin(env),
+    ],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),

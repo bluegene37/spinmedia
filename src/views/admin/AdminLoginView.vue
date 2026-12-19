@@ -20,6 +20,7 @@ import {
   ShieldCheck,
 } from 'lucide-vue-next'
 */
+/*
 // Gene - Dec, 5, 2026: Add watch and password reset/recovery icons
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -33,6 +34,25 @@ import {
   KeyRound,
   Lock,
   Mail,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-vue-next'
+*/
+// Gene - Dec, 19, 2026: Add icons for paused database badge and paid limit notice
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Database,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Mail,
+  PauseCircle,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-vue-next'
@@ -163,6 +183,7 @@ const dbStatusState = computed(() =>
   dbChecking.value ? 'checking' : (dbHealth.value?.state ?? 'unconfigured'),
 )
 
+/*
 const dbStatusCardClass = computed(() => {
   switch (dbStatusState.value) {
     case 'checking':
@@ -184,6 +205,52 @@ const dbStatusDotClass = computed(() => {
       return 'animate-pulse bg-slate-400 dark:bg-slate-500'
     case 'online':
       return 'bg-emerald-500'
+    case 'offline':
+      return 'bg-red-500'
+    case 'degraded':
+    case 'unconfigured':
+    default:
+      return 'bg-amber-500'
+  }
+})
+*/
+// Gene - Dec, 19, 2026: Style paused state and expose limit notice helpers for login alerts
+const PAUSED_ACTION_ERROR =
+  'Sign-in is unavailable because the Supabase database is paused. It has reached its limit and needs a paid database plan.'
+
+function isConnectionOrPauseError(message: string): boolean {
+  return /fetch|network|timeout|offline|paused|540/i.test(message)
+}
+
+const isDbPaused = computed(() => !dbChecking.value && dbStatusState.value === 'paused')
+const dbLimitNotice = computed(() =>
+  !dbChecking.value ? (dbHealth.value?.limitNotice ?? null) : null,
+)
+
+const dbStatusCardClass = computed(() => {
+  switch (dbStatusState.value) {
+    case 'checking':
+      return 'border-slate-200/90 bg-white/90 text-slate-700 dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-300'
+    case 'online':
+      return 'border-emerald-500/30 bg-emerald-50/90 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/35 dark:text-emerald-200'
+    case 'paused':
+      return 'border-red-500/45 bg-red-50/95 text-red-950 dark:border-red-500/40 dark:bg-red-950/45 dark:text-red-100'
+    case 'offline':
+      return 'border-red-500/35 bg-red-50/90 text-red-900 dark:border-red-500/30 dark:bg-red-950/35 dark:text-red-200'
+    case 'degraded':
+    case 'unconfigured':
+    default:
+      return 'border-amber-500/40 bg-amber-50/90 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/35 dark:text-amber-200'
+  }
+})
+
+const dbStatusDotClass = computed(() => {
+  switch (dbStatusState.value) {
+    case 'checking':
+      return 'animate-pulse bg-slate-400 dark:bg-slate-500'
+    case 'online':
+      return 'bg-emerald-500'
+    case 'paused':
     case 'offline':
       return 'bg-red-500'
     case 'degraded':
@@ -269,10 +336,30 @@ const confirmationNotice = computed(
     (route.query.confirmed === '1' ? 'Email confirmed. Sign in below to continue.' : null),
 )
 
+/*
 // Gene - Dec, 5, 2026: Combine sign-in, invalid recovery link, and URL auth errors cleanly
 const signInAlertError = computed(() => {
   if (localError.value) return localError.value
   if (authError.value) return authError.value
+  if (recoveryLinkError.value) return recoveryLinkError.value
+  if (passwordRecoveryMode.value && !isAdmin.value && !authLoading.value) {
+    return 'This password recovery link is invalid, expired, or does not belong to an authorized admin account. Request a new reset link below.'
+  }
+  return null
+})
+*/
+// Gene - Dec, 19, 2026: Replace raw fetch errors with paused/limit message when database is paused
+const signInAlertError = computed(() => {
+  if (localError.value) return localError.value
+  if (authError.value) {
+    if (
+      isConnectionOrPauseError(authError.value) &&
+      (isDbPaused.value || Boolean(dbLimitNotice.value))
+    ) {
+      return PAUSED_ACTION_ERROR
+    }
+    return authError.value
+  }
   if (recoveryLinkError.value) return recoveryLinkError.value
   if (passwordRecoveryMode.value && !isAdmin.value && !authLoading.value) {
     return 'This password recovery link is invalid, expired, or does not belong to an authorized admin account. Request a new reset link below.'
@@ -316,6 +403,7 @@ async function backToSignIn() {
   }
 }
 
+/*
 async function handleSendReset() {
   resetFeedback.value = null
   const targetEmail = resetEmail.value.trim()
@@ -333,6 +421,42 @@ async function handleSendReset() {
       if (/fetch|network|timeout|offline/i.test(msg)) {
         void runDbHealthCheck()
       }
+      return
+    }
+    resetFeedback.value = {
+      type: 'ok',
+      text: 'If this email is registered, a password reset link has been sent. Open the link from your inbox to set a new password.',
+    }
+  } finally {
+    resetSending.value = false
+  }
+}
+*/
+// Gene - Dec, 19, 2026: Refresh health check on reset failure and explain paused database limits
+async function handleSendReset() {
+  resetFeedback.value = null
+  const targetEmail = resetEmail.value.trim()
+  if (!targetEmail) {
+    resetFeedback.value = { type: 'err', text: 'Enter your admin email address.' }
+    return
+  }
+
+  resetSending.value = true
+  try {
+    const res = await sendPasswordReset(targetEmail)
+    if (!res.ok) {
+      const msg = res.error || 'Unable to send password reset email.'
+      if (isConnectionOrPauseError(msg)) {
+        await runDbHealthCheck()
+        if (isDbPaused.value || Boolean(dbLimitNotice.value)) {
+          resetFeedback.value = {
+            type: 'err',
+            text: 'Password reset is unavailable because the Supabase database is paused. It has reached its limit and needs a paid database plan.',
+          }
+          return
+        }
+      }
+      resetFeedback.value = { type: 'err', text: msg }
       return
     }
     resetFeedback.value = {
@@ -387,6 +511,7 @@ async function handleCancelRecovery() {
   await router.replace('/admin/login')
 }
 
+/*
 async function handleSubmit() {
   localError.value = null
   if (!email.value.trim() || !password.value) {
@@ -404,6 +529,27 @@ async function handleSubmit() {
 
   if (authError.value && /fetch|network|timeout|offline/i.test(authError.value)) {
     void runDbHealthCheck()
+  }
+}
+*/
+// Gene - Dec, 19, 2026: Await health re-check on sign-in failure so paused state updates right away
+async function handleSubmit() {
+  localError.value = null
+  if (!email.value.trim() || !password.value) {
+    localError.value = 'Enter both your admin email and password.'
+    return
+  }
+
+  const ok = await signIn(email.value, password.value)
+  if (ok) {
+    clearPasswordRecovery()
+    const redirectPath = typeof route.query.redirect === 'string' ? route.query.redirect : '/admin'
+    await router.replace(redirectPath.startsWith('/admin') ? redirectPath : '/admin')
+    return
+  }
+
+  if (authError.value && isConnectionOrPauseError(authError.value)) {
+    await runDbHealthCheck()
   }
 }
 </script>
@@ -454,6 +600,7 @@ async function handleSubmit() {
       </div>
 
       <!-- Gene - Dec, 5, 2026: Live Supabase connectivity status card -->
+      <!--
       <div
         role="status"
         aria-live="polite"
@@ -493,6 +640,65 @@ async function handleSubmit() {
               : (dbHealth?.detail ?? '')
           }}
         </p>
+      </div>
+      -->
+      <!-- Gene - Dec, 19, 2026: Show paused state and paid database limit notice on login -->
+      <div
+        role="status"
+        aria-live="polite"
+        class="rounded-2xl border p-3.5 text-xs transition-colors"
+        :class="dbStatusCardClass"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex min-w-0 items-center gap-2">
+            <PauseCircle v-if="isDbPaused" class="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+            <Database v-else class="h-4 w-4 shrink-0" />
+            <span class="h-2 w-2 shrink-0 rounded-full" :class="dbStatusDotClass" />
+            <span class="truncate font-bold">
+              {{ dbChecking ? 'Checking database...' : (dbHealth?.label ?? 'Database Status') }}
+            </span>
+            <span
+              v-if="isDbPaused"
+              class="shrink-0 rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] font-bold tracking-wide text-red-700 uppercase dark:bg-red-500/25 dark:text-red-200"
+            >
+              Paused
+            </span>
+            <span
+              v-if="!dbChecking && dbHealth?.state === 'online' && dbHealth.latencyMs"
+              class="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold"
+            >
+              {{ dbHealth.latencyMs }} ms
+            </span>
+          </div>
+
+          <button
+            v-if="isSupabaseConfigured"
+            type="button"
+            :disabled="dbChecking"
+            class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-black/10 bg-white/75 px-2.5 py-1 text-[11px] font-semibold transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:bg-slate-950/50 dark:hover:bg-slate-950/80"
+            @click="runDbHealthCheck"
+          >
+            <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': dbChecking }" />
+            <span>Re-check</span>
+          </button>
+        </div>
+        <p class="mt-1.5 text-[11px] leading-relaxed opacity-90">
+          {{
+            dbChecking
+              ? 'Checking if Supabase is awake and reachable.'
+              : (dbHealth?.detail ?? '')
+          }}
+        </p>
+        <div
+          v-if="dbLimitNotice"
+          class="mt-2.5 flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-2.5 text-[11px] leading-relaxed text-red-900 dark:border-red-400/30 dark:bg-red-950/70 dark:text-red-100"
+        >
+          <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
+          <div class="space-y-0.5">
+            <p class="font-bold">Database Limit Reached: Paid Plan Required</p>
+            <p>{{ dbLimitNotice }}</p>
+          </div>
+        </div>
       </div>
 
       <!--
